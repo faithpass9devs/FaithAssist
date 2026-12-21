@@ -3,19 +3,27 @@
 namespace App\Services\Security;
 
 use App\Models\User;
+use App\Support\RoleName;
 use Illuminate\Support\Collection;
+use Spatie\Permission\Models\Role;
 
 class DeviceSessionVisibilityService
 {
+    /**
+     * Hierarchy used to decide which users a viewer may inspect. Keys are compared
+     * through RoleName::normalize(), so "SUPER-ADMIN" and "Superadmin" are the same rank.
+     */
     private const ROLE_RANKS = [
-        'Capturista' => 10,
-        'Coordinador de Parroquia' => 20,
-        'Superadmin' => 30,
+        RoleName::CAPTURIST => 10,
+        RoleName::ATTENDANCE => 10,
+        RoleName::CHAPEL_COORDINATOR => 20,
+        RoleName::PARISH_COORDINATOR => 30,
+        RoleName::SUPERADMIN => 40,
     ];
 
     public function visibleUserIds(User $viewer): Collection
     {
-        if ($viewer->hasRole('Superadmin')) {
+        if ($viewer->isSuperadmin()) {
             return User::query()->pluck('id');
         }
 
@@ -24,9 +32,10 @@ class DeviceSessionVisibilityService
             return collect();
         }
 
-        $lowerRoles = collect(self::ROLE_RANKS)
-            ->filter(fn (int $rank): bool => $rank < $viewerRank)
-            ->keys()
+        // Match against the role names that actually exist in the database.
+        $lowerRoles = Role::query()
+            ->pluck('name')
+            ->filter(fn (string $name): bool => $this->rankOf($name) > 0 && $this->rankOf($name) < $viewerRank)
             ->values();
 
         $query = User::query()
@@ -62,8 +71,21 @@ class DeviceSessionVisibilityService
 
     private function rank(User $user): int
     {
-        return $user->getRoleNames()
-            ->map(fn (string $role): int => self::ROLE_RANKS[$role] ?? 0)
-            ->max() ?? 0;
+        return (int) ($user->getRoleNames()
+            ->map(fn (string $role): int => $this->rankOf($role))
+            ->max() ?? 0);
+    }
+
+    private function rankOf(string $roleName): int
+    {
+        $normalized = RoleName::normalize($roleName);
+
+        foreach (self::ROLE_RANKS as $known => $rank) {
+            if (RoleName::normalize($known) === $normalized) {
+                return $rank;
+            }
+        }
+
+        return 0;
     }
 }

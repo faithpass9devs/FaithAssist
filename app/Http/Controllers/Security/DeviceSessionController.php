@@ -124,7 +124,7 @@ class DeviceSessionController extends Controller
 
     public function index(Request $request): Response
     {
-        $viewerIsSuperadmin = $request->user()?->hasRole('Superadmin') ?? false;
+        $viewerIsSuperadmin = $request->user()?->isSuperadmin() ?? false;
         $visibleUserIds = $this->visibility->visibleUserIds($request->user());
 
         $sessions = DB::table('sessions')
@@ -316,7 +316,7 @@ class DeviceSessionController extends Controller
         abort_unless($request->user()?->can('dispositivos_sesiones.read'), 403);
         abort_unless($this->visibility->canView($request->user(), $usuario), 404);
 
-        $viewerIsSuperadmin = $request->user()?->hasRole('Superadmin') ?? false;
+        $viewerIsSuperadmin = $request->user()?->isSuperadmin() ?? false;
         $usuario->load(['profile', 'church.municipality', 'roles']);
         $warningCount = ModerationWarning::query()->where('user_id', $usuario->id)->count();
         $sessions = DB::table('sessions')
@@ -464,7 +464,7 @@ class DeviceSessionController extends Controller
             'account_status' => ['required', 'in:active,suspended,blocked'],
         ]);
 
-$usuario->forceFill([
+        $usuario->forceFill([
             'account_status' => $data['account_status'],
             'suspended_until' => $data['account_status'] === 'suspended' ? now()->addHours(24) : null,
         ])->save();

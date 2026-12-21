@@ -7,6 +7,7 @@ use App\Models\Ecclesiastes\Chapel;
 use App\Models\Ecclesiastes\Church;
 use App\Models\Ecclesiastes\Deanery;
 use App\Models\Ecclesiastes\Diocese;
+use App\Support\RoleName;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -103,6 +104,28 @@ class User extends Authenticatable
     public function revokedPermissionIds(): Collection
     {
         return $this->loadMissing('revokedPermissions')->revokedPermissions->pluck('id');
+    }
+
+    /**
+     * Role check tolerant to the casing, hyphens and accents admins use when naming roles
+     * (e.g. "SUPER-ADMIN" matches "Superadmin").
+     */
+    public function hasRoleNamed(string ...$names): bool
+    {
+        $roleNames = $this->getRoleNames();
+
+        foreach ($names as $expected) {
+            if ($roleNames->contains(fn (string $actual): bool => RoleName::matches($actual, $expected))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function isSuperadmin(): bool
+    {
+        return $this->hasRoleNamed(RoleName::SUPERADMIN);
     }
 
     public function hasPermissionTo($permission, ?string $guardName = null): bool
