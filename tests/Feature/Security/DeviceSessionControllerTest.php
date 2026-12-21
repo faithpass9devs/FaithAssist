@@ -238,6 +238,37 @@ class DeviceSessionControllerTest extends TestCase
         $this->assertSame(1, $row['session_count']);
     }
 
+    public function test_uppercase_hyphenated_superadmin_role_sees_every_user_and_their_sessions(): void
+    {
+        $viewer = $this->makeGlobalUserWithPermissions('dispositivos_sesiones.read');
+        $viewer->assignRole(Role::firstOrCreate(['name' => 'SUPER-ADMIN', 'guard_name' => 'web']));
+        $target = User::factory()->create();
+        $target->assignRole(Role::firstOrCreate(['name' => 'ASISTENCIA', 'guard_name' => 'web']));
+
+        foreach ([['viewer-own-session', $viewer->id], ['target-session', $target->id]] as [$id, $userId]) {
+            DB::table('sessions')->insert([
+                'id' => $id,
+                'user_id' => $userId,
+                'ip_address' => '127.0.0.1',
+                'user_agent' => 'Mozilla/5.0 (Windows NT 10.0) Chrome/120.0',
+                'payload' => base64_encode('payload'),
+                'last_activity' => time(),
+                'status' => 'active',
+            ]);
+        }
+
+        $page = $this->actingAs($viewer)->get('/dispositivos-sesiones')
+            ->assertOk()
+            ->viewData('page')['props'];
+        $sessions = collect($page['sessions']);
+
+        $this->assertSame(2, $page['summary']['sessions']);
+        $this->assertSame(1, $sessions->firstWhere('user_id', $viewer->id)['session_count']);
+        $this->assertSame('Acceso total', $sessions->firstWhere('user_id', $viewer->id)['parish']);
+        $this->assertSame(1, $sessions->firstWhere('user_id', $target->id)['session_count']);
+        $this->assertSame('ASISTENCIA', $sessions->firstWhere('user_id', $target->id)['role']);
+    }
+
     public function test_index_hides_sessions_removed_from_the_view(): void
     {
         $viewer = $this->makeGlobalUser('dispositivos_sesiones.read');

@@ -95,6 +95,39 @@ class DeviceSessionVisibilityServiceTest extends TestCase
         $this->assertFalse(app(DeviceSessionVisibilityService::class)->visibleUserIds($viewer)->contains($target->id));
     }
 
+    public function test_role_names_are_matched_regardless_of_casing_hyphens_or_accents(): void
+    {
+        $chain = $this->createChain();
+        $superadmin = $this->roleUser('SUPER-ADMIN');
+        $coordinator = $this->roleUser('COORDINADOR DE PARROQUIA', ['church_id' => $chain['church']->id]);
+        $attendance = $this->roleUser('ASISTENCIA', ['church_id' => $chain['church']->id]);
+        $chapelCoordinator = $this->roleUser('COORDINADOR DE CAPILLA', ['church_id' => $chain['church']->id]);
+        $capturista = $this->roleUser('CAPTURISTA', ['church_id' => $chain['church']->id]);
+        $unknownRole = $this->roleUser('DELIVERY', ['church_id' => $chain['church']->id]);
+
+        $service = app(DeviceSessionVisibilityService::class);
+
+        $superadminVisible = $service->visibleUserIds($superadmin);
+        $this->assertTrue($superadminVisible->contains($superadmin->id));
+        $this->assertTrue($superadminVisible->contains($coordinator->id));
+        $this->assertCount(6, $superadminVisible);
+
+        $coordinatorVisible = $service->visibleUserIds($coordinator);
+        $this->assertTrue($coordinatorVisible->contains($attendance->id));
+        $this->assertTrue($coordinatorVisible->contains($chapelCoordinator->id));
+        $this->assertTrue($coordinatorVisible->contains($capturista->id));
+        $this->assertFalse($coordinatorVisible->contains($unknownRole->id));
+        $this->assertFalse($coordinatorVisible->contains($superadmin->id));
+        $this->assertFalse($coordinatorVisible->contains($coordinator->id));
+
+        $chapelVisible = $service->visibleUserIds($chapelCoordinator);
+        $this->assertTrue($chapelVisible->contains($attendance->id));
+        $this->assertTrue($chapelVisible->contains($capturista->id));
+        $this->assertFalse($chapelVisible->contains($coordinator->id));
+
+        $this->assertTrue($service->visibleUserIds($capturista)->isEmpty());
+    }
+
     private function roleUser(string $roleName, array $scope = []): User
     {
         $user = User::factory()->create($scope);
